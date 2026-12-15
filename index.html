@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>VINNNI — sintetizador</title>
+  <meta name="theme-color" content="#2e2e30">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <div id="mapPanel" class="map-panel" hidden>
+      <b>Editar teclas</b>
+      <span>Clique numa tecla do sintetizador e aperte a tecla do seu teclado. Ele pula sozinho para a próxima.</span>
+      <button id="mapReset">Restaurar padrão</button>
+      <button id="mapClear">Apagar todas</button>
+      <button id="mapDone" class="primary">Concluir</button>
+    </div>
+
+    <div class="device" id="device">
+      <div class="cell speaker" style="grid-column:1/3;grid-row:1"><div class="grille" id="grille"></div></div>
+      <div class="cell volcell" style="grid-column:3;grid-row:1">
+        <div class="knob small" id="kvol" title="Volume geral"><div class="rot"></div><div class="cap"></div></div>
+        <span class="tiny">volume</span>
+      </div>
+      <div class="cell screen" style="grid-column:4/10;grid-row:1"><canvas id="scr"></canvas></div>
+      <!-- 4 botões giratórios: criados pelo app.js -->
+      <div id="knobs" style="display:contents"></div>
+      <!-- botões: criados pelo app.js -->
+      <div id="buttons" style="display:contents"></div>
+
+      <div class="blackrow" id="blackrow"></div>
+      <div class="whites" id="whites"></div>
+      <div class="cell plate" style="grid-column:1/4;grid-row:5">
+        <img class="logo" src="icons/logo.svg" alt="VINNNI"><span class="tiny">sintetizador de bolso</span>
+      </div>
+    </div>
+    <div class="rotate-hint">Gire o celular para a horizontal 📱↔</div>
+  </div>
+
+  <div id="help" class="modal" hidden>
+    <div class="modal-box">
+      <button class="close" id="helpClose" aria-label="Fechar">×</button>
+      <h2>Como usar o <img class="brand" src="icons/logo.svg" alt="VINNNI"></h2>
+      <h3>Tocar</h3>
+      <p>Clique nas teclas ou use o teclado do computador. As letras em cada tecla mostram qual tecla do computador toca aquela nota.
+        Por padrão: fileira <b>Z X C V B N M</b> (e <b>S D G H J</b> para as pretas) toca a primeira oitava, e
+        <b>Q W E R T Y U</b> (com <b>2 3 5 6 7</b>) toca a segunda. <b>← →</b> mudam a oitava. Clicar mais embaixo na tecla toca mais forte.</p>
+      <h3>Botões giratórios</h3>
+      <p>Arraste para cima/baixo ou use a rodinha do mouse. Segure <b>Shift</b> para ajuste fino. Duplo clique volta ao valor padrão do timbre.
+        O que cada um faz muda conforme o modo (Som, Efeitos, Fita, Mixer).</p>
+      <ul>
+        <li><b>Som</b>: escolhe o instrumento da faixa (10 timbres + bateria), ataque (quão devagar o som começa), soltura (quanto ele demora para sumir) e brilho.</li>
+        <li><b>Efeitos</b>: reverb (sala), delay (eco), repetições do eco e distorção.</li>
+        <li><b>Fita</b>: velocidade (BPM), tamanho do loop em compassos, quantização (corrige o tempo das notas que você grava) e volume do metrônomo.</li>
+        <li><b>Mixer</b>: volume de cada faixa. Nesse modo, clicar numa faixa (1–4) liga/desliga o mudo.</li>
+      </ul>
+      <h3>Gravar</h3>
+      <p>São 4 faixas (1–4), cada uma com seu instrumento. Escolha a faixa, aperte <b>●</b> e toque: há uma contagem de 4 tempos antes.
+        O loop fica repetindo e você pode ir adicionando notas por cima. Aperte <b>●</b> de novo para parar de gravar.
+        <b>Espaço</b> toca/para. <b>Desfazer</b> volta a última gravação; <b>Limpar</b> apaga a faixa escolhida.</p>
+      <h3>Arquivos</h3>
+      <ul>
+        <li><b>Salvar</b>: baixa o projeto (.json) com tudo — notas, timbres e efeitos.</li>
+        <li><b>Abrir</b>: carrega um projeto .json ou um arquivo MIDI (.mid).</li>
+        <li><b>MIDI</b>: baixa as notas em .mid — é esse arquivo que você me manda para melhorarmos a música.</li>
+        <li><b>WAV</b>: grava o loop (2 voltas) num arquivo de áudio.</li>
+      </ul>
+      <p>O projeto também fica salvo automaticamente no navegador.</p>
+      <h3>Teclas</h3>
+      <p>O botão <b>Teclas</b> deixa você escolher qual tecla do seu teclado toca cada nota. Clique numa nota do sintetizador e aperte a tecla desejada.
+        <b>Backspace</b> apaga, <b>Esc</b> sai.</p>
+    </div>
+  </div>
+
+  <input type="file" id="fileIn" accept=".json,.mid,.midi" hidden>
+  <script src="engine.js"></script>
+  <script src="midi.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
