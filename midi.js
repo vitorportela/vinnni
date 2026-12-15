@@ -28,13 +28,15 @@ const MIDI = (() => {
   };
 
   // tracks: [{name, drums, program, notes:[{t,d,n,v}] em tempos (batidas)}]
-  function exportFile(bpm, tracks) {
+  // markers: [{t, text}] opcionais (ex.: nome dos acordes), gravados como marcadores na faixa de tempo
+  function exportFile(bpm, tracks, markers = []) {
     const mpqn = Math.round(60e6 / bpm);
     const out = [];
     const tempo = chunk([
       { tick: 0, order: 0, data: text(0x03, 'VINNNI') },
       { tick: 0, order: 0, data: [0xff, 0x51, 0x03, (mpqn >> 16) & 255, (mpqn >> 8) & 255, mpqn & 255] },
       { tick: 0, order: 0, data: [0xff, 0x58, 0x04, 0x04, 0x02, 0x18, 0x08] },
+      ...markers.map(m => ({ tick: Math.round(m.t * PPQ), order: 1, data: text(0x06, m.text) })),
     ]);
     const used = tracks.filter(t => t.notes.length);
     out.push(...[0x4d, 0x54, 0x68, 0x64], ...u32(6), 0, 1, 0, used.length + 1, PPQ >> 8, PPQ & 255, ...tempo);

@@ -22,9 +22,12 @@
 
     <div class="device" id="device">
       <div class="cell speaker" style="grid-column:1/3;grid-row:1"><div class="grille" id="grille"></div></div>
-      <div class="cell volcell" style="grid-column:3;grid-row:1">
-        <div class="knob small" id="kvol" title="Volume geral"><div class="rot"></div><div class="cap"></div></div>
-        <span class="tiny">volume</span>
+      <!-- volume (em cima) e botão Harmonia (embaixo, criado pelo app.js) -->
+      <div class="volcol" id="volcol" style="grid-column:3;grid-row:1">
+        <div class="cell volcell">
+          <div class="knob small" id="kvol" title="Volume geral"><div class="rot"></div><div class="cap"></div></div>
+          <span class="tiny">volume</span>
+        </div>
       </div>
       <div class="cell screen" style="grid-column:4/10;grid-row:1"><canvas id="scr"></canvas></div>
       <!-- 4 botões giratórios: criados pelo app.js -->
@@ -70,6 +73,20 @@
         <li><b>WAV</b>: grava o loop (2 voltas) num arquivo de áudio.</li>
       </ul>
       <p>O projeto também fica salvo automaticamente no navegador.</p>
+      <h3>Harmonia (guia de acordes)</h3>
+      <p>O botão <b>Harmonia</b>, embaixo do volume, liga um guia: o teclado acende as notas que combinam com o acorde da vez.</p>
+      <ul>
+        <li><b>Verde forte</b>: a nota principal do acorde (a fundamental). <b>Verde claro</b>: as outras notas do acorde — as mais seguras.
+          <b>Normais</b>: notas da escala, também combinam. <b>Apagadas</b>: fora do tom, evite (ou use de passagem).</li>
+        <li>Com a fita tocando, o acorde muda sozinho no tempo. Parado, toque na tela (esquerda volta, direita avança) para ouvir e trocar o acorde.</li>
+        <li>Botões giratórios: <b>Tom</b> (na ordem do círculo das quintas), <b>Progressão</b>, quanto cada <b>acorde dura</b> e <b>Acompanhar</b>
+          (acordes, arpejo ou só o baixo tocando junto, para você improvisar por cima).</li>
+        <li>Na tela aparecem o nome do acorde, o grau em algarismo romano (I, IV, V…), a função dele (<b>tônica</b> = repouso,
+          <b>subdominante</b> = movimento, <b>dominante</b> = tensão que pede volta) e a <b>cadência</b> que se forma com o próximo acorde.
+          O círculo mostra o caminho da progressão pelo <b>círculo das quintas</b>.</li>
+        <li>O acompanhamento usa <b>condução de vozes</b>: de um acorde para o outro, cada nota anda o mínimo possível.</li>
+        <li>Para sair: aperte Harmonia de novo estando nessa tela. Em outra tela, o botão só volta para a Harmonia.</li>
+      </ul>
       <h3>Teclas</h3>
       <p>O botão <b>Teclas</b> deixa você escolher qual tecla do seu teclado toca cada nota. Clique numa nota do sintetizador e aperte a tecla desejada.
         <b>Backspace</b> apaga, <b>Esc</b> sai.</p>
@@ -78,6 +95,7 @@
 
   <input type="file" id="fileIn" accept=".json,.mid,.midi" hidden>
   <script src="engine.js"></script>
+  <script src="harmonia.js"></script>
   <script src="midi.js"></script>
   <script src="app.js"></script>
 </body>

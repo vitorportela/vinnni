@@ -6,13 +6,13 @@ const $ = s => document.querySelector(s);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const COLORS = ['#3d5a9e', '#b5865f', '#8f8f8f', '#e4572e'];
 const QUANTS = [['Livre', 0], ['1/4', 1], ['1/8', 0.5], ['1/16', 0.25], ['1/8 tercina', 1 / 3]];
-const BARS = [1, 2, 4, 8, 16, 32];
+const BARS = [1, 2, 4, 8, 12, 16, 32];
 const INSTR = PRESETS.map(p => p.nome).concat('Bateria');
 const DRUM_IDX = INSTR.length - 1;
 const WHITE = [0, 2, 4, 5, 7, 9, 11];
 const BLACK_AFTER = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 }; // semitom preto -> índice da tecla branca à esquerda
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const MODES = { som: 'SOM', fx: 'EFEITOS', fita: 'FITA', mix: 'MIXER' };
+const MODES = { som: 'SOM', fx: 'EFEITOS', fita: 'FITA', mix: 'MIXER', harm: 'HARMONIA' };
 const DEFAULT_CODES = [
   'KeyZ', 'KeyS', 'KeyX', 'KeyD', 'KeyC', 'KeyV', 'KeyG', 'KeyB', 'KeyH', 'KeyN', 'KeyJ', 'KeyM',
   'KeyQ', 'Digit2', 'KeyW', 'Digit3', 'KeyE', 'KeyR', 'Digit5', 'KeyT', 'Digit6', 'KeyY', 'Digit7', 'KeyU',
@@ -37,7 +37,15 @@ function defaultProject() {
     app: 'vinnni', versao: 1, bpm: 100, bars: 4, quant: 3, metro: true, metroVol: 0.6, volume: 0.8,
     fx: { reverb: 0.25, delay: 0.15, feedback: 0.35, drive: 0 },
     tracks: [newTrack(synthInst(0)), newTrack(synthInst(2)), newTrack(drumInst()), newTrack(synthInst(1), 0.6)],
+    // guia de harmonia: tom (0 = Dó), progressão, duração de cada acorde e acompanhamento (índices em HARM)
+    harm: { on: false, key: 0, prog: 0, dur: 1, acomp: 0 },
   };
+}
+function normProject(p) {
+  const r = Object.assign(defaultProject(), p);
+  r.harm = Object.assign(defaultProject().harm, p.harm);
+  if (!HARM.PROGS[r.harm.prog]) r.harm.prog = 0;
+  return r;
 }
 function validProject(p) {
   return p && Array.isArray(p.tracks) && p.tracks.length === 4 && p.tracks.every(t => t.inst && Array.isArray(t.notes));
@@ -45,7 +53,7 @@ function validProject(p) {
 function loadProject() {
   try {
     const p = JSON.parse(localStorage.getItem(LS_PROJ));
-    if (validProject(p)) return Object.assign(defaultProject(), p);
+    if (validProject(p)) return normProject(p);
   } catch (e) { /* ignora */ }
   return defaultProject();
 }
@@ -92,6 +100,7 @@ function applyEngine(e) {
   e.setFx(proj.fx, proj.bpm);
   e.setVolume(proj.volume);
   proj.tracks.forEach((t, i) => e.setTrack(i, t.vol, t.mute));
+  e.setTrack(4, ACOMP_VOL, !proj.harm.on);
 }
 function play(ti, midi, vel, t, e = eng) {
   const inst = proj.tracks[ti].inst;
@@ -156,6 +165,14 @@ function tick() {
           visualHit(ti, n.n, t, tEnd);
         }
       });
+      for (const n of acompNotes()) {
+        const ab = n.t + k * L;
+        if (ab < f || ab >= to) continue;
+        const t = beatTime(ab), v = eng.playSynth(4, PRESETS[n.p], n.n, n.v, t), tEnd = beatTime(ab + n.d);
+        v.release(tEnd);
+        v.end = tEnd + 6;
+        T.voices.push(v);
+      }
     }
   }
   T.sched = to;
@@ -234,6 +251,67 @@ function setOctave(d) {
   say('Oitava ' + octave);
 }
 
+// ---------------- harmonia ----------------
+const ACOMP_VOL = 0.55;
+const hProg = () => HARM.PROGS[proj.harm.prog];
+const hDur = () => HARM.DURS[proj.harm.dur][1];
+let harmStep = 0;              // acorde escolhido à mão quando a fita está parada
+let acompCache = { sig: '', notes: [] };
+function acompNotes() {
+  const h = proj.harm;
+  if (!h.on || !h.acomp) return [];
+  const sig = [h.key, h.prog, h.dur, h.acomp, proj.bars].join();
+  if (acompCache.sig !== sig) acompCache = { sig, notes: HARM.accompany(h, loopLen()) };
+  return acompCache.notes;
+}
+// índice do acorde atual: segue a fita quando ela toca; parada, usa o escolhido à mão
+function harmIndex() {
+  const n = hProg().acordes.length;
+  if (T.playing && ctx) {
+    const b = nowBeat();
+    return b < 0 ? 0 : Math.floor((b % loopLen()) / hDur()) % n;
+  }
+  return ((harmStep % n) + n) % n;
+}
+// aumenta o loop se a progressão não couber nele
+function fitBars() {
+  const need = hProg().acordes.length * hDur() / 4;
+  if (proj.bars >= need) return;
+  proj.bars = BARS.find(b => b >= need) || 32;
+  say(`Loop: ${proj.bars} compassos para caber a progressão`, 3000);
+}
+// toca o acorde atual (com a mesma condução de vozes do acompanhamento)
+function previewChord() {
+  ensureAudio();
+  const i = harmIndex(), notes = HARM.accompany({ ...proj.harm, acomp: 1 }, hProg().acordes.length * hDur())
+    .filter(n => Math.abs(n.t - i * hDur()) < 1e-6);
+  notes.forEach(n => eng.playSynth(4, PRESETS[n.p], n.n, n.v, ctx.currentTime).release(ctx.currentTime + 1.2));
+}
+function stepChord(d) {
+  harmStep = harmIndex() + d;
+  updateLights();
+  previewChord();
+}
+let lightSig = '';
+function updateLights() {
+  const h = proj.harm, on = h.on && !isDrums();
+  const idx = on ? harmIndex() : -1;
+  const sig = on ? [h.key, h.prog, idx].join() : 'off';
+  if (sig === lightSig) return;
+  lightSig = sig;
+  const gd = on ? HARM.guide(h.key, hProg().modo, hProg().acordes[idx]) : null;
+  keyEls.forEach((el, k) => {
+    for (const c of ['root', 'chord', 'scale', 'out']) el.classList.toggle('h-' + c, !!gd && gd[k % 12] === c);
+  });
+}
+function toggleHarm() {
+  const h = proj.harm;
+  if (!h.on) { h.on = true; mode = 'harm'; harmStep = 0; fitBars(); say('Guia de harmonia ligado'); }
+  else if (mode !== 'harm') mode = 'harm';
+  else { h.on = false; mode = 'som'; say('Guia de harmonia desligado'); }
+  changed();
+}
+
 // ---------------- desfazer ----------------
 function pushUndo() {
   undoStack.push(JSON.stringify(proj.tracks.map(t => t.notes)));
@@ -305,6 +383,14 @@ function knobsFor() {
         choice('Compassos', BARS.map(String), () => Math.max(0, BARS.indexOf(proj.bars)), i => { proj.bars = BARS[i]; }),
         choice('Quantizar', QUANTS.map(q => q[0]), () => proj.quant, i => { proj.quant = i; }),
         cont('Metrônomo', () => proj.metroVol, v => { proj.metroVol = v; }, lin(0, 1), pct, () => 0.6)];
+    case 'harm': {
+      const h = proj.harm, modo = hProg().modo;
+      return [
+        choice('Tom', HARM.CIRCLE.map(k => HARM.keyShort(k, modo)), () => HARM.CIRCLE.indexOf(h.key), i => { h.key = HARM.CIRCLE[i]; }),
+        choice('Progressão', HARM.PROGS.map(p => p.nome), () => h.prog, i => { h.prog = i; harmStep = 0; fitBars(); }),
+        choice('Acorde dura', HARM.DURS.map(d => d[0]), () => h.dur, i => { h.dur = i; fitBars(); }),
+        choice('Acompanhar', HARM.ACOMP, () => h.acomp, i => { h.acomp = i; })];
+    }
     case 'mix':
       return [0, 1, 2, 3].map(i => cont('Faixa ' + (i + 1), () => proj.tracks[i].vol, v => { proj.tracks[i].vol = v; }, lin(0, 1), pct, () => 0.8));
   }
@@ -322,6 +408,7 @@ function changed() {
   if (eng) applyEngine(eng);
   renderKnobs();
   updateButtons();
+  updateLights();
 }
 
 let knobs = [];
@@ -391,6 +478,7 @@ const ICONS = {
   midi: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h.01M16 12h.01M12 8h.01M9.2 9.2h.01M14.8 9.2h.01"/>',
   wav: '<path d="M4 12h1M7 8v8M10 5v14M13 9v6M16 7v10M19 11v2"/>',
   keys: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>',
+  harm: '<circle cx="8" cy="18" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="16" cy="6" r="2.3"/><path d="M10.3 16.3l-.6.6M14.3 10.3l-.6.6"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5v.5M12 17h.01"/>',
   octd: '<path d="M15 6l-6 6 6 6"/>',
   octu: '<path d="M9 6l6 6-6 6"/>',
@@ -418,18 +506,17 @@ const BUTTONS = [
   ['octd', 3, 1, 'Oitava −', 'Uma oitava abaixo (seta ←)'],
   ['octu', 3, 2, 'Oitava +', 'Uma oitava acima (seta →)'],
   ['panic', 3, 3, 'Silêncio', 'Para todos os sons'],
+  ['harm', 0, 0, 'Harmonia', 'Guia de harmonia: acende as notas que combinam com o acorde'],
   ['rec', 4, 1, 'Gravar', 'Gravar na faixa escolhida'],
   ['play', 4, 2, 'Tocar', 'Tocar / parar (Espaço)'],
   ['stop', 4, 3, 'Parar', 'Parar'],
 ];
 const btnEls = {};
 function buildButtons() {
-  const host = $('#buttons');
   for (const [id, row, col, label, tip] of BUTTONS) {
     const b = document.createElement('button');
     b.className = 'btn' + (id === 'rec' ? ' rec' : '');
-    b.style.gridRow = row;
-    b.style.gridColumn = col;
+    if (row) { b.style.gridRow = row; b.style.gridColumn = col; }
     b.title = tip;
     if (id[0] === 't' && id.length === 2) {
       const i = +id[1];
@@ -439,11 +526,12 @@ function buildButtons() {
       b.innerHTML = `<div class="disc"><svg viewBox="0 0 24 24">${ICONS[id]}</svg></div><span class="lbl">${label}</span>`;
     }
     b.addEventListener('click', () => { ensureAudio(); onButton(id); });
-    host.appendChild(b);
+    (row ? $('#buttons') : $('#volcol')).appendChild(b);
     btnEls[id] = b;
   }
 }
 function onButton(id) {
+  if (id === 'harm') return toggleHarm();
   if (MODES[id]) { mode = id; renderKnobs(); updateButtons(); return; }
   if (/^t\d$/.test(id)) {
     const i = +id[1];
@@ -478,6 +566,8 @@ function onButton(id) {
 }
 function updateButtons() {
   for (const m in MODES) btnEls[m].classList.toggle('active', mode === m);
+  btnEls.harm.classList.toggle('active', proj.harm.on);
+  btnEls.harm.classList.toggle('viewing', mode === 'harm');
   proj.tracks.forEach((t, i) => {
     const b = btnEls['t' + i];
     b.classList.toggle('active', sel === i);
@@ -533,6 +623,7 @@ function renderKeyLabels() {
     if (nn) nn.textContent = (!isDrums() && k % 12 === 0) ? 'C' + (octave + k / 12) : '';
     el.classList.toggle('mapsel', mapping && mapSel === k);
   });
+  updateLights();
 }
 function keyLabel(e) {
   if (e.code === 'Space') return 'Espaço';
@@ -595,7 +686,7 @@ function download(data, name, type) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-const hasNotes = () => proj.tracks.some(t => t.notes.length);
+const hasNotes = () => proj.tracks.some(t => t.notes.length) || acompNotes().length > 0;
 
 function exportMidi() {
   if (!hasNotes()) return say('Grave alguma coisa primeiro');
@@ -608,7 +699,23 @@ function exportMidi() {
       notes: t.notes.map(n => drums ? { ...n, n: GM_DRUM[((n.n - 36) % 12 + 12) % 12] } : n),
     };
   });
-  download(MIDI.exportFile(proj.bpm, tracks), 'vinnni.mid', 'audio/midi');
+  const ac = acompNotes();
+  [...new Set(ac.map(n => n.p))].forEach(p => tracks.push({
+    name: ('Harmonia - ' + PRESETS[p].nome).normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
+    drums: false, program: PRESETS[p].gm, notes: ac.filter(n => n.p === p),
+  }));
+  // marcadores com o tom e o nome de cada acorde (aparecem em qualquer programa de MIDI)
+  const markers = [];
+  if (proj.harm.on) {
+    const h = proj.harm, pr = hProg(), ascii = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/♭/g, 'b').replace(/♯/g, '#').replace(/°/g, 'dim');
+    markers.push({ t: 0, text: ascii(`Tom: ${HARM.keyName(h.key, pr.modo)} - ${pr.nome}`) });
+    for (let t = 0, i = 0; t < loopLen() - 1e-6; t += hDur(), i++) {
+      const ch = pr.acordes[i % pr.acordes.length];
+      markers.push({ t, text: ascii(`${HARM.chordName(h.key, pr.modo, ch)} (${ch.tok})`) });
+    }
+  }
+  download(MIDI.exportFile(proj.bpm, tracks, markers), 'vinnni.mid', 'audio/midi');
 }
 
 async function exportWav() {
@@ -621,6 +728,7 @@ async function exportWav() {
   e2.setFx(proj.fx, proj.bpm);
   e2.master.gain.value = proj.volume;
   proj.tracks.forEach((t, i) => { e2.tracks[i].gain.value = t.mute ? 0 : t.vol; });
+  e2.tracks[4].gain.value = ACOMP_VOL;
   e2.revSend.gain.value = proj.fx.reverb * 0.9;
   e2.delaySend.gain.value = proj.fx.delay * 0.7;
   e2.fb.gain.value = proj.fx.feedback * 0.85;
@@ -634,6 +742,10 @@ async function exportWav() {
         play(ti, n.n, n.v, t, e2).release(t + n.d * spb);
       }
     });
+    for (const n of acompNotes()) {
+      const t = 0.05 + (n.t + k * L) * spb;
+      e2.playSynth(4, PRESETS[n.p], n.n, n.v, t).release(t + n.d * spb);
+    }
   }
   const buf = await oc.startRendering();
   download(encodeWav(buf), 'vinnni.wav', 'audio/wav');
@@ -662,7 +774,7 @@ $('#fileIn').addEventListener('change', async e => {
     if (/\.json$/i.test(f.name)) {
       const p = JSON.parse(await f.text());
       if (!validProject(p)) throw new Error('Esse arquivo não é um projeto do VINNNI');
-      proj = Object.assign(defaultProject(), p);
+      proj = normProject(p);
     } else {
       importMidi(MIDI.parse(await f.arrayBuffer()));
     }
@@ -683,7 +795,8 @@ function presetFromProgram(pg) {
   return i >= 0 ? i : GM_FAMILY[pg >> 3];
 }
 function importMidi(m) {
-  const groups = m.groups.filter(g => g.notes.length).slice(0, 4);
+  // as faixas de acompanhamento que o próprio VINNNI exporta não voltam como faixas
+  const groups = m.groups.filter(g => g.notes.length && !/^Harmonia/.test(g.name || '')).slice(0, 4);
   if (!groups.length) throw new Error('O MIDI não tem notas');
   proj.bpm = clamp(m.bpm, 40, 220);
   let maxBeat = 0;
@@ -758,13 +871,18 @@ function draw() {
   g.fillText(`${sel + 1}  ${instName.toUpperCase()}`, 8 + fs * 1.3, 6);
   g.textAlign = 'right';
   g.fillStyle = '#888';
-  g.fillText(MODES[mode], W - 8, 6);
+  const hOn = proj.harm.on;
+  const curChord = hOn ? HARM.chordName(proj.harm.key, hProg().modo, hProg().acordes[harmIndex()]) : '';
+  g.fillText(MODES[mode] + (hOn && mode !== 'harm' ? ' · ' : ''), W - 8 - (hOn && mode !== 'harm' ? g.measureText(curChord).width : 0), 6);
+  if (hOn && mode !== 'harm') { g.fillStyle = HARM_COLOR; g.fillText(curChord, W - 8, 6); }
   g.textAlign = 'left';
 
   const x0 = 8, y0 = fs + 14, bw = W - 16, bh = H - y0 - fs - 12;
   const now = performance.now();
 
-  if (mode === 'som' && tr.inst.kind === 'drums') {
+  if (mode === 'harm') {
+    drawHarm(x0, y0, bw, bh, fs, mono);
+  } else if (mode === 'som' && tr.inst.kind === 'drums') {
     const cols = 6, pw = bw / cols, ph = bh / 2;
     g.font = mono(Math.max(8, fs - 2));
     g.textAlign = 'center';
@@ -885,7 +1003,9 @@ function draw() {
   g.font = mono(fs - 1);
   g.textBaseline = 'bottom';
   g.fillStyle = '#888';
-  g.fillText(`OIT ${octave} · ${proj.bpm} BPM · ${proj.bars} COMP · ${QUANTS[proj.quant][0]}`, 8, H - 5);
+  g.fillText(mode === 'harm' && !T.playing
+    ? 'toque na tela: ◀ volta · avança ▶'
+    : `OIT ${octave} · ${proj.bpm} BPM · ${proj.bars} COMP · ${QUANTS[proj.quant][0]}`, 8, H - 5);
   g.textAlign = 'right';
   g.fillStyle = T.recording ? '#e4572e' : '#ddd';
   const blink = T.recording && Math.floor(now / 400) % 2 ? '● ' : (T.recording ? '  ' : (T.playing ? '▶ ' : '■ '));
@@ -919,8 +1039,102 @@ function draw() {
     g.textAlign = 'left';
   }
   g.textBaseline = 'top';
+  updateLights();
   $('#grille').style.opacity = 0.55 + Math.min(0.45, level() * 1.2);
 }
+
+// ---------------- tela do modo HARMONIA ----------------
+const HARM_COLOR = '#3fbfa8';
+const CIRCLE_LBL = ['C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'D♭', 'A♭', 'E♭', 'B♭', 'F'];
+function drawHarm(x0, y0, bw, bh, fs, mono) {
+  const h = proj.harm, pr = hProg(), n = pr.acordes.length, idx = harmIndex();
+  const ch = pr.acordes[idx], nxt = pr.acordes[(idx + 1) % n];
+  // círculo das quintas à direita
+  const r = Math.min(bh * 0.46, bw * 0.19), cx = x0 + bw - r - 4, cy = y0 + bh / 2;
+  const pos = pc => {
+    const a = -Math.PI / 2 + HARM.CIRCLE.indexOf(pc) * Math.PI / 6;
+    return [cx + Math.cos(a) * r * 0.78, cy + Math.sin(a) * r * 0.78];
+  };
+  g.strokeStyle = '#2c2c33';
+  g.lineWidth = 1;
+  g.beginPath(); g.arc(cx, cy, r * 0.78, 0, Math.PI * 2); g.stroke();
+  // caminho da progressão pelo círculo
+  g.strokeStyle = 'rgba(63,191,168,.35)';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  pr.acordes.concat(pr.acordes[0]).forEach((c, i) => {
+    const [px, py] = pos((h.key + c.deg) % 12);
+    i ? g.lineTo(px, py) : g.moveTo(px, py);
+  });
+  g.stroke();
+  const rootPc = (h.key + ch.deg) % 12;
+  g.font = mono(Math.max(7, fs - 3));
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  HARM.CIRCLE.forEach((pc, i) => {
+    const [px, py] = pos(pc), inProg = pr.acordes.some(c => (h.key + c.deg) % 12 === pc);
+    if (pc === rootPc) {
+      g.fillStyle = HARM_COLOR;
+      g.beginPath(); g.arc(px, py, fs * 0.75, 0, Math.PI * 2); g.fill();
+    }
+    if (pc === h.key) {
+      g.strokeStyle = '#e4572e';
+      g.lineWidth = 1.5;
+      g.beginPath(); g.arc(px, py, fs * 0.85, 0, Math.PI * 2); g.stroke();
+    }
+    g.fillStyle = pc === rootPc ? '#0d0d0f' : inProg ? '#ddd' : '#55555c';
+    g.fillText(CIRCLE_LBL[i], px, py + 1);
+  });
+  g.fillStyle = '#666';
+  g.fillText('5ªs', cx, cy);
+
+  // texto à esquerda
+  const lw = bw - 2 * r - 14;
+  g.textAlign = 'left';
+  g.textBaseline = 'top';
+  g.font = mono(fs - 1);
+  g.fillStyle = '#999';
+  g.fillText(`${HARM.keyName(h.key, pr.modo).toUpperCase()} · ${pr.nome}`, x0, y0, lw);
+  const big = Math.round(fs * 2.3), yb = y0 + fs + 4;
+  g.font = `600 ${big}px ui-monospace, Consolas, monospace`;
+  g.fillStyle = '#fff';
+  const name = HARM.chordName(h.key, pr.modo, ch);
+  g.fillText(name, x0, yb);
+  const nw = g.measureText(name).width;
+  g.font = mono(Math.round(fs * 1.2));
+  g.fillStyle = '#e4572e';
+  g.fillText(ch.rom, x0 + nw + 8, yb + big * 0.1);
+  g.textAlign = 'right';
+  g.fillStyle = '#777';
+  g.fillText('→ ' + HARM.chordName(h.key, pr.modo, nxt), x0 + lw, yb + big * 0.1);
+  g.textAlign = 'left';
+  const fn = HARM.funcao(ch);
+  g.font = mono(fs - 1);
+  g.fillStyle = { T: '#8fb3ff', S: '#e0b070', D: '#ff8a63' }[fn.sigla];
+  g.fillText(fn.nome, x0, yb + big + 4, lw);
+  // fileira com os acordes da progressão
+  const sy = yb + big + fs + 10, sh = Math.round(fs * 1.5), cw = lw / n;
+  g.font = mono(Math.max(7, Math.min(fs - 1, Math.floor(cw / 4.2))));
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  pr.acordes.forEach((c, i) => {
+    g.fillStyle = i === idx ? HARM_COLOR : '#1f1f23';
+    g.fillRect(x0 + i * cw + 1, sy, cw - 2, sh);
+    g.fillStyle = i === idx ? '#0d0d0f' : '#aaa';
+    g.fillText(n > 8 ? c.rom.replace('7', '') : HARM.chordName(h.key, pr.modo, c), x0 + i * cw + cw / 2, sy + sh / 2 + 1, cw - 3);
+  });
+  g.textAlign = 'left';
+  g.textBaseline = 'top';
+  const cad = HARM.cadencia(pr, idx);
+  g.font = mono(fs - 1);
+  g.fillStyle = cad ? '#e4572e' : '#777';
+  g.fillText(cad || pr.dica, x0, sy + sh + 5, lw);
+}
+cv.addEventListener('pointerdown', e => {
+  if (mode !== 'harm' || !proj.harm.on || T.playing) return;
+  const r = cv.getBoundingClientRect();
+  stepChord(e.clientX - r.left < r.width / 3 ? -1 : 1);
+});
 
 // ---------------- início ----------------
 buildButtons();

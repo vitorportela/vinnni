@@ -6,6 +6,8 @@ Sintetizador no navegador, instalável como app (PWA). Sem bibliotecas: só Web 
 - 4 faixas com gravador em loop, contagem, metrônomo e quantização
 - Efeitos: reverb, eco, distorção
 - Teclas do computador configuráveis (botão **Teclas**)
+- Guia de harmonia (botão **Harmonia**): o teclado acende as notas do acorde da vez; 13 progressões, tom pelo círculo das quintas,
+  nome da cadência, função de cada acorde e acompanhamento (acordes com condução de vozes, arpejo ou baixo)
 - Salva/abre projeto `.json`, exporta/importa MIDI `.mid`, exporta áudio `.wav`
 
 ## Como abrir no PC
@@ -24,10 +26,11 @@ Depois abra http://localhost:8765 no Chrome ou no Edge. Para instalar como app, 
 | arquivo | o que faz |
 |---|---|
 | `engine.js` | motor de som: timbres (`PRESETS`), bateria, efeitos, metrônomo |
-| `midi.js` | ler e escrever `.mid` |
+| `harmonia.js` | teoria: tons, progressões (`PROGS`), cadências, condução de vozes, acompanhamento |
+| `midi.js` | ler e escrever `.mid` (com marcadores dos acordes) |
 | `app.js` | interface, gravador, botões giratórios, tela, arquivos |
 | `style.css` | visual |
-| `sw.js` + `manifest.webmanifest` | app instalável e offline (ao mudar arquivos, troque `vinnni-v1` no `sw.js`) |
+| `sw.js` + `manifest.webmanifest` | app instalável e offline (ao mudar arquivos, aumente o número em `vinnni-v2` no `sw.js`) |
 
 ## Formato do projeto (.json)
 
@@ -40,7 +43,10 @@ Depois abra http://localhost:8765 no Chrome ou no Edge. Para instalar como app, 
     { inst: { kind: 'synth', preset: 0, p: {...} } | { kind: 'drums', tune, decay, tone },
       vol: 0.8, mute: false,
       notes: [ { t: 0, d: 0.5, n: 60, v: 0.8 } ] }  // t/d em tempos, n = nota MIDI, v = força 0..1
-  ]
+  ],
+  harm: { on: false, key: 0,  // tom: 0 = Dó ... 11 = Si
+          prog: 0, dur: 1,    // índices em HARM.PROGS e HARM.DURS (0 = 2 tempos, 1 = 1 compasso, 2 = 2 compassos)
+          acomp: 0 }          // 0 nada, 1 acordes, 2 arpejo, 3 baixo
 }
 ```
 

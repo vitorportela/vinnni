@@ -79,7 +79,8 @@ class Engine {
     this.comp.connect(this.analyser);
     this.analyser.connect(c.destination);
 
-    this.tracks = [0, 1, 2, 3].map(() => {
+    // faixas 0–3 = as do usuário; faixa 4 = acompanhamento da harmonia
+    this.tracks = [0, 1, 2, 3, 4].map(() => {
       const g = c.createGain();
       g.connect(this.input);
       return g;
