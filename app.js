@@ -587,14 +587,12 @@ function buildKeys() {
   // fileira preta em 28 meias-colunas (cada tecla branca = 2). Por oitava: C# ocupa 1,5 tecla (Dó + ½ Ré),
   // D# 1,5 (½ Ré + Mi), F# 1,5 (Fá + ½ Sol), G# 1 (½ Sol + ½ Lá), A# 1,5 (½ Lá + Si): sem buracos
   const BLACK_CELL = { 1: [0, 3], 3: [3, 3], 6: [6, 3], 8: [9, 2], 10: [11, 3] };
-  const bgByKey = {};
   for (let k = 0; k < 24; k++) {
     const cell = BLACK_CELL[k % 12];
     if (!cell) continue;
     const bg = Object.assign(document.createElement('div'), { className: 'bg' });
     bg.style.gridColumn = `${Math.floor(k / 12) * 14 + cell[0] + 1} / span ${cell[1]}`;
     blacks.appendChild(bg);
-    bgByKey[k] = bg;
   }
   for (let k = 0; k < 24; k++) {
     const oct = Math.floor(k / 12), s = k % 12;
@@ -605,7 +603,9 @@ function buildKeys() {
       whites.appendChild(el);
     } else {
       el.className = 'bk';
-      bgByKey[k].appendChild(el);
+      // a bolinha fica na posição original (entre duas teclas brancas); só o fundo segue BLACK_CELL
+      el.style.left = ((oct * 7 + BLACK_AFTER[s] + 1) / 14 * 100) + '%';
+      blacks.appendChild(el);
     }
     keyEls[k] = el;
     const vel = e => {
