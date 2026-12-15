@@ -1,6 +1,6 @@
 // Guarda os arquivos do app para funcionar offline.
 // Mostra a versão guardada e, em segundo plano, baixa a nova (aparece na próxima vez que abrir).
-const CACHE = 'vinnni-v2';
+const CACHE = 'vinnni-v3';
 const FILES = ['./', 'index.html', 'style.css', 'engine.js', 'harmonia.js', 'midi.js', 'app.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/logo.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 

@@ -30,7 +30,7 @@ Depois abra http://localhost:8765 no Chrome ou no Edge. Para instalar como app, 
 | `midi.js` | ler e escrever `.mid` (com marcadores dos acordes) |
 | `app.js` | interface, gravador, botões giratórios, tela, arquivos |
 | `style.css` | visual |
-| `sw.js` + `manifest.webmanifest` | app instalável e offline (ao mudar arquivos, aumente o número em `vinnni-v2` no `sw.js`) |
+| `sw.js` + `manifest.webmanifest` | app instalável e offline (ao mudar arquivos, aumente o número em `vinnni-v3` no `sw.js`) |
 
 ## Formato do projeto (.json)
 

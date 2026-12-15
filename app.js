@@ -584,7 +584,28 @@ function updateButtons() {
 const keyEls = [];
 function buildKeys() {
   const whites = $('#whites'), blacks = $('#blackrow');
-  for (let i = 0; i < 14; i++) blacks.appendChild(Object.assign(document.createElement('div'), { className: 'bg' }));
+  // fileira preta em 28 meias-colunas: cada tecla preta ganha o seu quadrado, centrado entre duas brancas;
+  // os buracos (entre Mi-Fá e Si-Dó) viram quadrados vazios
+  const cellAt = {}, used = new Array(28).fill(false);
+  for (let k = 0; k < 24; k++) {
+    const s = k % 12;
+    if (WHITE.includes(s)) continue;
+    const c = (Math.floor(k / 12) * 7 + BLACK_AFTER[s]) * 2 + 1;
+    used[c] = used[c + 1] = true;
+    cellAt[k] = c;
+  }
+  const cells = [];
+  for (let c = 0; c < 28; c++) {
+    if (Object.values(cellAt).includes(c)) cells.push([c, 2]);
+    else if (!used[c]) { const last = cells[cells.length - 1]; if (last && last[2] === 'gap' && last[0] + last[1] === c) last[1]++; else cells.push([c, 1, 'gap']); }
+  }
+  const bgByCol = {};
+  for (const [c, span, gap] of cells) {
+    const bg = Object.assign(document.createElement('div'), { className: 'bg' + (gap ? ' gap' : '') });
+    bg.style.gridColumn = `${c + 1} / span ${span}`;
+    blacks.appendChild(bg);
+    bgByCol[c] = bg;
+  }
   for (let k = 0; k < 24; k++) {
     const oct = Math.floor(k / 12), s = k % 12;
     const el = document.createElement('div');
@@ -594,8 +615,7 @@ function buildKeys() {
       whites.appendChild(el);
     } else {
       el.className = 'bk';
-      el.style.left = ((oct * 7 + BLACK_AFTER[s] + 1) / 14 * 100) + '%';
-      blacks.appendChild(el);
+      bgByCol[cellAt[k]].appendChild(el);
     }
     keyEls[k] = el;
     const vel = e => {
