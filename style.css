@@ -118,6 +118,13 @@ html, body {
   content: ''; position: absolute; left: 20%; right: 20%; top: 9%; bottom: 9%; border-radius: 999px;
   background: linear-gradient(#fbfaf7, #ebeae6); box-shadow: inset 0 1px 3px rgba(0,0,0,.12);
 }
+/* modo músicas: próxima nota (azul), a seguinte (azul claro), tecla errada (vermelho) */
+.wk.g-next::before { background: linear-gradient(#cfe0ff, #8fb6ff); box-shadow: inset 0 0 0 2px #4c8dff; }
+.wk.g-soon::before { box-shadow: inset 0 0 0 2px rgba(76,141,255,.45); }
+.bk.g-next { background: radial-gradient(circle at 50% 30%, #8fb6ff, #2f6fe0); box-shadow: 0 0 0 3px #4c8dff, 0 2px 4px rgba(0,0,0,.45); }
+.bk.g-soon { box-shadow: 0 0 0 2px rgba(76,141,255,.6), 0 2px 4px rgba(0,0,0,.45); }
+.wk.g-bad::before { background: linear-gradient(#ffb3ad, #e0554b); }
+.bk.g-bad { background: radial-gradient(circle at 50% 30%, #ff7a70, #b3261e); }
 /* guia de harmonia */
 .wk.h-out, .bk.h-out { opacity: .38; }
 .wk.h-chord::before { background: linear-gradient(#d4f3ec, #ade6d9); box-shadow: inset 0 0 0 2px #3fbfa8; }
@@ -135,7 +142,8 @@ html, body {
 
 .plate { display: flex; flex-direction: column; justify-content: center; padding-left: calc(var(--u) * .3); background: transparent; box-shadow: none; }
 .plate { gap: calc(var(--u) * .08); }
-.plate .logo { width: calc(var(--u) * 2.3); height: auto; display: block; pointer-events: none; }
+.plate .logo { width: calc(var(--u) * 1.75); height: auto; display: block; pointer-events: none; }
+.plate { padding-left: calc(var(--u) * .15); }
 .modal-box .brand { height: 1.1em; vertical-align: -0.12em; }
 
 /* painel de teclas */
@@ -158,5 +166,31 @@ html, body {
 .modal-box p, .modal-box ul { margin: 4px 0; }
 .modal .close { position: absolute; right: 12px; top: 10px; font-size: 22px; line-height: 1; padding: 2px 10px; }
 
-.rotate-hint { display: none; color: #ddd; font-size: 15px; }
-@media (orientation: portrait) and (max-width: 760px) { .rotate-hint { display: block; } }
+.rotate-hint { display: none; }
+
+/* ---------- celular ---------- */
+/* telas baixas (celular deitado): o aparelho ocupa a tela toda */
+@media (max-height: 520px) and (orientation: landscape) {
+  :root { --u: min(calc((100vw - 10px) / 18.7), calc((100dvh - 8px) / 7.35)); }
+  .wrap { padding: 4px; }
+}
+/* celular em pé: o aparelho é desenhado deitado (girado 90°): é só virar o celular, mesmo com a rotação travada */
+@media (orientation: portrait) and (max-width: 760px) {
+  :root { --u: min(calc((100dvh - 10px) / 18.7), calc((100vw - 8px) / 7.35)); }
+  .wrap {
+    position: fixed; top: 0; left: 100vw; width: 100dvh; height: 100vw; min-height: 0; padding: 4px;
+    transform-origin: top left; transform: rotate(90deg);
+  }
+}
+/* celular: sem alto-falante, a tela fica mais larga; textos pequenos ficam legíveis */
+@media (max-height: 520px) and (orientation: landscape), (orientation: portrait) and (max-width: 760px) {
+  .device .speaker { display: none; }
+  .device .volcol { grid-column: 1 !important; }
+  .device .screen { grid-column: 2 / 10 !important; }
+  .btn .lbl { font-size: max(7.5px, calc(var(--u) * .16)); }
+  .klab { font-size: max(9px, calc(var(--u) * .19)); }
+  .kval { font-size: max(8.5px, calc(var(--u) * .18)); }
+  .tiny { font-size: max(7px, calc(var(--u) * .16)); }
+  .wk .klbl { font-size: max(9px, calc(var(--u) * .22)); }
+  .wk .nn { font-size: max(7px, calc(var(--u) * .15)); }
+}

@@ -37,7 +37,7 @@
 
       <div class="blackrow" id="blackrow"></div>
       <div class="whites" id="whites"></div>
-      <div class="cell plate" style="grid-column:1/4;grid-row:5">
+      <div class="cell plate" style="grid-column:1/3;grid-row:5">
         <img class="logo" src="icons/logo.svg" alt="VINNNI"><span class="tiny">sintetizador de bolso</span>
       </div>
     </div>
@@ -87,6 +87,17 @@
         <li>O acompanhamento usa <b>condução de vozes</b>: de um acorde para o outro, cada nota anda o mínimo possível.</li>
         <li>Para sair: aperte Harmonia de novo estando nessa tela. Em outra tela, o botão só volta para a Harmonia.</li>
       </ul>
+      <h3>Músicas (aprender a tocar)</h3>
+      <p>O botão <b>Músicas</b>, ao lado do logo, abre o modo de aprender músicas prontas. Na tela, as notas vêm da direita
+        para a esquerda e devem ser tocadas quando chegam na linha. No teclado, a próxima nota acende em <b>azul</b> e a seguinte em azul claro.</p>
+      <ul>
+        <li>Botões giratórios: <b>Música</b>, <b>Modo</b>, <b>Velocidade</b> (comece devagar!) e <b>Fundo</b> (volume do acompanhamento).</li>
+        <li><b>Ouvir</b>: a música toca sozinha para você conhecer. <b>Esperar</b>: ela para em cada nota até você tocar a certa — o melhor para aprender.
+          <b>No tempo</b>: ela segue no ritmo e no final mostra quantas notas você acertou.</li>
+        <li>Aperte <b>▶</b> (ou Espaço) para começar. Há um compasso de contagem antes.</li>
+        <li>Para aprender outra música, aperte <b>Abrir</b> estando neste modo e escolha um arquivo <b>.mid</b>. Cada parte do arquivo vira uma opção
+          no botão Música; as outras partes tocam no fundo.</li>
+      </ul>
       <h3>Teclas</h3>
       <p>O botão <b>Teclas</b> deixa você escolher qual tecla do seu teclado toca cada nota. Clique numa nota do sintetizador e aperte a tecla desejada.
         <b>Backspace</b> apaga, <b>Esc</b> sai.</p>
@@ -97,6 +108,8 @@
   <script src="engine.js"></script>
   <script src="harmonia.js"></script>
   <script src="midi.js"></script>
+  <script src="songs.js"></script>
+  <script src="musica.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

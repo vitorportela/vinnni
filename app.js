@@ -12,7 +12,11 @@ const DRUM_IDX = INSTR.length - 1;
 const WHITE = [0, 2, 4, 5, 7, 9, 11];
 const BLACK_AFTER = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 }; // semitom preto -> índice da tecla branca à esquerda
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const MODES = { som: 'SOM', fx: 'EFEITOS', fita: 'FITA', mix: 'MIXER', harm: 'HARMONIA' };
+const MODES = { som: 'SOM', fx: 'EFEITOS', fita: 'FITA', mix: 'MIXER', harm: 'HARMONIA', musica: 'MÚSICAS' };
+// celular/tablet: sem teclado físico, as teclas mostram o nome das notas
+const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches;
+// celular em pé: o aparelho é desenhado girado 90° (ver style.css), então os gestos também giram
+const ROTATED = () => matchMedia('(orientation: portrait) and (max-width: 760px)').matches;
 const DEFAULT_CODES = [
   'KeyZ', 'KeyS', 'KeyX', 'KeyD', 'KeyC', 'KeyV', 'KeyG', 'KeyB', 'KeyH', 'KeyN', 'KeyJ', 'KeyM',
   'KeyQ', 'Digit2', 'KeyW', 'Digit3', 'KeyE', 'KeyR', 'Digit5', 'KeyT', 'Digit6', 'KeyY', 'Digit7', 'KeyU',
@@ -100,7 +104,9 @@ function applyEngine(e) {
   e.setFx(proj.fx, proj.bpm);
   e.setVolume(proj.volume);
   proj.tracks.forEach((t, i) => e.setTrack(i, t.vol, t.mute));
-  e.setTrack(4, ACOMP_VOL, !proj.harm.on);
+  // canal 4: acompanhamento da Harmonia ou o fundo das músicas
+  if (mode === 'musica') e.setTrack(4, S.fundo, false);
+  else e.setTrack(4, ACOMP_VOL, !proj.harm.on);
 }
 function play(ti, midi, vel, t, e = eng) {
   const inst = proj.tracks[ti].inst;
@@ -191,7 +197,10 @@ function visualHit(ti, midi, t, tEnd) {
     setTimeout(() => { if (live[k] == null) el.classList.remove('on'); }, durMs);
   }, delay);
 }
-function togglePlay() { if (T.playing) stopTransport(); else startTransport(0); }
+function togglePlay() {
+  if (mode === 'musica') return songToggle();
+  if (T.playing) stopTransport(); else startTransport(0);
+}
 function toggleRecord() {
   ensureAudio();
   if (T.recording) { finishRecording(); updateButtons(); return; }
@@ -227,6 +236,7 @@ function noteOn(k, vel) {
   const midi = keyMidi(k);
   const voice = play(sel, midi, vel, ctx.currentTime);
   let recAbs = null;
+  if (mode === 'musica') songInput(midi);
   if (T.recording && T.playing) {
     const b = nowBeat();
     if (b >= -0.5) recAbs = b;
@@ -294,7 +304,7 @@ function stepChord(d) {
 }
 let lightSig = '';
 function updateLights() {
-  const h = proj.harm, on = h.on && !isDrums();
+  const h = proj.harm, on = h.on && !isDrums() && mode !== 'musica';
   const idx = on ? harmIndex() : -1;
   const sig = on ? [h.key, h.prog, idx].join() : 'off';
   if (sig === lightSig) return;
@@ -306,6 +316,7 @@ function updateLights() {
 }
 function toggleHarm() {
   const h = proj.harm;
+  if (mode === 'musica') leaveSongMode();
   if (!h.on) { h.on = true; mode = 'harm'; harmStep = 0; fitBars(); say('Guia de harmonia ligado'); }
   else if (mode !== 'harm') mode = 'harm';
   else { h.on = false; mode = 'som'; say('Guia de harmonia desligado'); }
@@ -391,6 +402,12 @@ function knobsFor() {
         choice('Acorde dura', HARM.DURS.map(d => d[0]), () => h.dur, i => { h.dur = i; fitBars(); }),
         choice('Acompanhar', HARM.ACOMP, () => h.acomp, i => { h.acomp = i; })];
     }
+    case 'musica':
+      return [
+        choice('Música', songList().map(s => s.curto), () => S.idx, i => selectSong(i)),
+        choice('Modo', SONG_MODOS, () => S.modo, i => { songStop(); S.modo = i; S.done = null; songReset(); saveSongCfg(); }),
+        cont('Velocidade', () => S.speed, v => setSongSpeed(Math.round(v * 20) / 20), lin(0.4, 1.5), pct, () => 1),
+        cont('Fundo', () => S.fundo, v => { S.fundo = v; saveSongCfg(); }, lin(0, 1), pct, () => 0.6)];
     case 'mix':
       return [0, 1, 2, 3].map(i => cont('Faixa ' + (i + 1), () => proj.tracks[i].vol, v => { proj.tracks[i].vol = v; }, lin(0, 1), pct, () => 0.8));
   }
@@ -434,11 +451,11 @@ function attachKnob(el, getDesc) {
   el.addEventListener('pointerdown', e => {
     ensureAudio();
     el.setPointerCapture(e.pointerId);
-    drag = { y: e.clientY, n: getDesc().get() };
+    drag = { x: e.clientX, y: e.clientY, n: getDesc().get() };
   });
   el.addEventListener('pointermove', e => {
     if (!drag) return;
-    const d = (drag.y - e.clientY) / (e.shiftKey ? 700 : 180);
+    const d = (ROTATED() ? e.clientX - drag.x : drag.y - e.clientY) / (e.shiftKey ? 700 : 180);
     getDesc().set(drag.n + d);
   });
   const end = () => { drag = null; };
@@ -484,6 +501,7 @@ const ICONS = {
   octu: '<path d="M9 6l6 6-6 6"/>',
   panic: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/>',
   rec: '<circle cx="12" cy="12" r="6"/>',
+  musica: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
   play: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/>',
 };
@@ -506,6 +524,7 @@ const BUTTONS = [
   ['octd', 3, 1, 'Oitava −', 'Uma oitava abaixo (seta ←)'],
   ['octu', 3, 2, 'Oitava +', 'Uma oitava acima (seta →)'],
   ['panic', 3, 3, 'Silêncio', 'Para todos os sons'],
+  ['musica', 5, 3, 'Músicas', 'Modo MÚSICAS: aprenda a tocar músicas prontas'],
   ['harm', 0, 0, 'Harmonia', 'Guia de harmonia: acende as notas que combinam com o acorde'],
   ['rec', 4, 1, 'Gravar', 'Gravar na faixa escolhida'],
   ['play', 4, 2, 'Tocar', 'Tocar / parar (Espaço)'],
@@ -532,10 +551,17 @@ function buildButtons() {
 }
 function onButton(id) {
   if (id === 'harm') return toggleHarm();
-  if (MODES[id]) { mode = id; renderKnobs(); updateButtons(); return; }
+  if (id === 'musica') return mode === 'musica' ? undefined : enterSongMode();
+  if (MODES[id]) {
+    if (mode === 'musica') leaveSongMode();
+    mode = id;
+    changed();
+    return;
+  }
   if (/^t\d$/.test(id)) {
     const i = +id[1];
     if (mode === 'mix') { proj.tracks[i].mute = !proj.tracks[i].mute; changed(); return; }
+    if (mode === 'musica' && proj.tracks[i].inst.kind === 'drums') return say('Escolha uma faixa com instrumento de notas');
     releaseAll();
     sel = i;
     renderKnobs();
@@ -558,10 +584,10 @@ function onButton(id) {
     case 'help': $('#help').hidden = false; break;
     case 'octd': setOctave(-1); break;
     case 'octu': setOctave(1); break;
-    case 'panic': stopTransport(); releaseAll(); eng.killAll(); break;
-    case 'rec': toggleRecord(); break;
+    case 'panic': songStop(); stopTransport(); releaseAll(); eng.killAll(); break;
+    case 'rec': if (mode === 'musica') say('Para gravar, saia do modo Músicas'); else toggleRecord(); break;
     case 'play': togglePlay(); break;
-    case 'stop': stopTransport(); break;
+    case 'stop': songStop(); stopTransport(); break;
   }
 }
 function updateButtons() {
@@ -577,7 +603,7 @@ function updateButtons() {
   btnEls.metro.classList.toggle('active', proj.metro);
   btnEls.keys.classList.toggle('active', mapping);
   btnEls.rec.classList.toggle('active', T.recording);
-  btnEls.play.classList.toggle('active', T.playing);
+  btnEls.play.classList.toggle('active', T.playing || S.playing);
 }
 
 // ---------------- teclado na tela ----------------
@@ -610,7 +636,8 @@ function buildKeys() {
     keyEls[k] = el;
     const vel = e => {
       const r = el.getBoundingClientRect();
-      return el.className.startsWith('wk') ? 0.45 + 0.55 * clamp((e.clientY - r.top) / r.height) : 0.8;
+      if (!el.className.startsWith('wk')) return 0.8;
+      return 0.45 + 0.55 * clamp(ROTATED() ? (r.right - e.clientX) / r.width : (e.clientY - r.top) / r.height);
     };
     el.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -628,7 +655,8 @@ function buildKeys() {
 function renderKeyLabels() {
   keyEls.forEach((el, k) => {
     const m = keyMap[k];
-    el.querySelector('.klbl').textContent = m ? m.label : '';
+    const white = el.classList.contains('wk');
+    el.querySelector('.klbl').textContent = TOUCH ? (white && !isDrums() ? PT_NOTE[k % 12] : '') : (m ? m.label : '');
     const nn = el.querySelector('.nn');
     if (nn) nn.textContent = (!isDrums() && k % 12 === 0) ? 'C' + (octave + k / 12) : '';
     el.classList.toggle('mapsel', mapping && mapSel === k);
@@ -781,6 +809,11 @@ $('#fileIn').addEventListener('change', async e => {
   if (!f) return;
   try {
     stopTransport();
+    if (mode === 'musica' && !/\.json$/i.test(f.name)) {
+      loadSongMidi(MIDI.parse(await f.arrayBuffer()), f.name);
+      say('Aberto: ' + f.name + ' — escolha a parte no 1º botão', 4000);
+      return;
+    }
     if (/\.json$/i.test(f.name)) {
       const p = JSON.parse(await f.text());
       if (!validProject(p)) throw new Error('Esse arquivo não é um projeto do VINNNI');
@@ -867,7 +900,7 @@ function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.fillStyle = '#0d0d0f';
   g.fillRect(0, 0, W, H);
-  const fs = Math.max(9, Math.round(H / 12));
+  const fs = Math.max(10, Math.round(H / 10.5));
   const mono = s => `${s}px ui-monospace, Consolas, monospace`;
   const tr = proj.tracks[sel];
   const instName = tr.inst.kind === 'drums' ? 'Bateria' : PRESETS[tr.inst.preset].nome;
@@ -878,7 +911,8 @@ function draw() {
   g.fillStyle = COLORS[sel];
   g.fillRect(8, 7, fs * 0.8, fs * 0.8);
   g.fillStyle = '#eee';
-  g.fillText(`${sel + 1}  ${instName.toUpperCase()}`, 8 + fs * 1.3, 6);
+  g.fillText(mode === 'musica' ? '♪ ' + curSong().nome.toUpperCase() : `${sel + 1}  ${instName.toUpperCase()}`, 8 + fs * 1.3, 6,
+    W - 16 - fs * 1.3 - g.measureText(MODES[mode]).width - fs);
   g.textAlign = 'right';
   g.fillStyle = '#888';
   const hOn = proj.harm.on;
@@ -890,7 +924,9 @@ function draw() {
   const x0 = 8, y0 = fs + 14, bw = W - 16, bh = H - y0 - fs - 12;
   const now = performance.now();
 
-  if (mode === 'harm') {
+  if (mode === 'musica') {
+    drawSong(x0, y0, bw, bh, fs, mono);
+  } else if (mode === 'harm') {
     drawHarm(x0, y0, bw, bh, fs, mono);
   } else if (mode === 'som' && tr.inst.kind === 'drums') {
     const cols = 6, pw = bw / cols, ph = bh / 2;
@@ -1013,13 +1049,14 @@ function draw() {
   g.font = mono(fs - 1);
   g.textBaseline = 'bottom';
   g.fillStyle = '#888';
-  g.fillText(mode === 'harm' && !T.playing
+  const foot = mode === 'musica' ? songFooter() : null;
+  g.fillText(foot ? foot[0] : mode === 'harm' && !T.playing
     ? 'toque na tela: ◀ volta · avança ▶'
     : `OIT ${octave} · ${proj.bpm} BPM · ${proj.bars} COMP · ${QUANTS[proj.quant][0]}`, 8, H - 5);
   g.textAlign = 'right';
   g.fillStyle = T.recording ? '#e4572e' : '#ddd';
   const blink = T.recording && Math.floor(now / 400) % 2 ? '● ' : (T.recording ? '  ' : (T.playing ? '▶ ' : '■ '));
-  g.fillText(blink + pos, W - 8, H - 5);
+  g.fillText(foot ? foot[1] : blink + pos, W - 8, H - 5);
   g.textAlign = 'left';
 
   // camadas por cima
@@ -1050,6 +1087,7 @@ function draw() {
   }
   g.textBaseline = 'top';
   updateLights();
+  songLights();
   $('#grille').style.opacity = 0.55 + Math.min(0.45, level() * 1.2);
 }
 
@@ -1102,28 +1140,36 @@ function drawHarm(x0, y0, bw, bh, fs, mono) {
   const lw = bw - 2 * r - 14;
   g.textAlign = 'left';
   g.textBaseline = 'top';
-  g.font = mono(fs - 1);
-  g.fillStyle = '#999';
-  g.fillText(`${HARM.keyName(h.key, pr.modo).toUpperCase()} · ${pr.nome}`, x0, y0, lw);
-  const big = Math.round(fs * 2.3), yb = y0 + fs + 4;
+  // tela baixa (celular): versão compacta, sem a linha do tom e com a função ao lado do acorde
+  const compact = bh < fs * 8;
+  const fn = HARM.funcao(ch), fnColor = { T: '#8fb3ff', S: '#e0b070', D: '#ff8a63' }[fn.sigla];
+  if (!compact) {
+    g.font = mono(fs - 1);
+    g.fillStyle = '#999';
+    g.fillText(`${HARM.keyName(h.key, pr.modo).toUpperCase()} · ${pr.nome}`, x0, y0, lw);
+  }
+  const big = Math.round(fs * (compact ? 1.7 : 2.3)), yb = compact ? y0 : y0 + fs + 4;
   g.font = `600 ${big}px ui-monospace, Consolas, monospace`;
   g.fillStyle = '#fff';
   const name = HARM.chordName(h.key, pr.modo, ch);
   g.fillText(name, x0, yb);
   const nw = g.measureText(name).width;
-  g.font = mono(Math.round(fs * 1.2));
+  g.font = mono(Math.round(fs * (compact ? 1 : 1.2)));
   g.fillStyle = '#e4572e';
   g.fillText(ch.rom, x0 + nw + 8, yb + big * 0.1);
+  const rw = g.measureText(ch.rom).width;
   g.textAlign = 'right';
   g.fillStyle = '#777';
-  g.fillText('→ ' + HARM.chordName(h.key, pr.modo, nxt), x0 + lw, yb + big * 0.1);
+  const nx = '→ ' + HARM.chordName(h.key, pr.modo, nxt);
+  g.fillText(nx, x0 + lw, yb + big * 0.1);
+  const nxw = g.measureText(nx).width;
   g.textAlign = 'left';
-  const fn = HARM.funcao(ch);
   g.font = mono(fs - 1);
-  g.fillStyle = { T: '#8fb3ff', S: '#e0b070', D: '#ff8a63' }[fn.sigla];
-  g.fillText(fn.nome, x0, yb + big + 4, lw);
+  g.fillStyle = fnColor;
+  if (compact) g.fillText(fn.nome, x0 + nw + rw + 16, yb + big * 0.15, lw - nw - rw - nxw - 24);
+  else g.fillText(fn.nome, x0, yb + big + 4, lw);
   // fileira com os acordes da progressão
-  const sy = yb + big + fs + 10, sh = Math.round(fs * 1.5), cw = lw / n;
+  const sy = compact ? yb + big + 5 : yb + big + fs + 10, sh = Math.round(fs * (compact ? 1.35 : 1.5)), cw = lw / n;
   g.font = mono(Math.max(7, Math.min(fs - 1, Math.floor(cw / 4.2))));
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -1136,14 +1182,17 @@ function drawHarm(x0, y0, bw, bh, fs, mono) {
   g.textAlign = 'left';
   g.textBaseline = 'top';
   const cad = HARM.cadencia(pr, idx);
-  g.font = mono(fs - 1);
-  g.fillStyle = cad ? '#e4572e' : '#777';
-  g.fillText(cad || pr.dica, x0, sy + sh + 5, lw);
+  if (sy + sh + 4 + fs * 0.8 <= y0 + bh) {
+    g.font = mono(fs - 1);
+    g.fillStyle = cad ? '#e4572e' : '#777';
+    g.fillText(cad || pr.dica, x0, sy + sh + 4, lw);
+  }
 }
 cv.addEventListener('pointerdown', e => {
   if (mode !== 'harm' || !proj.harm.on || T.playing) return;
   const r = cv.getBoundingClientRect();
-  stepChord(e.clientX - r.left < r.width / 3 ? -1 : 1);
+  const fx = ROTATED() ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
+  stepChord(fx < 1 / 3 ? -1 : 1);
 });
 
 // ---------------- início ----------------

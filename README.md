@@ -8,6 +8,8 @@ Sintetizador no navegador, instalável como app (PWA). Sem bibliotecas: só Web 
 - Teclas do computador configuráveis (botão **Teclas**)
 - Guia de harmonia (botão **Harmonia**): o teclado acende as notas do acorde da vez; 13 progressões, tom pelo círculo das quintas,
   nome da cadência, função de cada acorde e acompanhamento (acordes com condução de vozes, arpejo ou baixo)
+- Modo **Músicas**: aprenda músicas prontas (9 de domínio público) ou qualquer `.mid` — Ouvir, Esperar (a música espera você acertar a nota) ou No tempo (com pontuação)
+- No celular: em pé, o aparelho aparece deitado (é só virar o celular, mesmo com a rotação travada); as teclas mostram o nome das notas
 - Salva/abre projeto `.json`, exporta/importa MIDI `.mid`, exporta áudio `.wav`
 
 ## Como abrir no PC
@@ -27,10 +29,12 @@ Depois abra http://localhost:8765 no Chrome ou no Edge. Para instalar como app, 
 |---|---|
 | `engine.js` | motor de som: timbres (`PRESETS`), bateria, efeitos, metrônomo |
 | `harmonia.js` | teoria: tons, progressões (`PROGS`), cadências, condução de vozes, acompanhamento |
+| `songs.js` | as músicas prontas (`SONGS`, em texto: `E4:2` = Mi de 2 tempos) e o acompanhamento delas |
+| `musica.js` | modo MÚSICAS: relógio da música, modos Ouvir/Esperar/No tempo, teclas acesas e tela |
 | `midi.js` | ler e escrever `.mid` (com marcadores dos acordes) |
 | `app.js` | interface, gravador, botões giratórios, tela, arquivos |
 | `style.css` | visual |
-| `sw.js` + `manifest.webmanifest` | app instalável e offline (ao mudar arquivos, aumente o número em `vinnni-v3` no `sw.js`) |
+| `sw.js` + `manifest.webmanifest` | app instalável e offline (ao mudar arquivos, aumente o número em `vinnni-v4` no `sw.js`) |
 
 ## Formato do projeto (.json)
 
