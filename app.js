@@ -584,27 +584,17 @@ function updateButtons() {
 const keyEls = [];
 function buildKeys() {
   const whites = $('#whites'), blacks = $('#blackrow');
-  // fileira preta em 28 meias-colunas: cada tecla preta ganha o seu quadrado, centrado entre duas brancas;
-  // os buracos (entre Mi-Fá e Si-Dó) viram quadrados vazios
-  const cellAt = {}, used = new Array(28).fill(false);
+  // fileira preta em 28 meias-colunas (cada tecla branca = 2). Por oitava: C# ocupa 1,5 tecla (Dó + ½ Ré),
+  // D# 1,5 (½ Ré + Mi), F# 1,5 (Fá + ½ Sol), G# 1 (½ Sol + ½ Lá), A# 1,5 (½ Lá + Si): sem buracos
+  const BLACK_CELL = { 1: [0, 3], 3: [3, 3], 6: [6, 3], 8: [9, 2], 10: [11, 3] };
+  const bgByKey = {};
   for (let k = 0; k < 24; k++) {
-    const s = k % 12;
-    if (WHITE.includes(s)) continue;
-    const c = (Math.floor(k / 12) * 7 + BLACK_AFTER[s]) * 2 + 1;
-    used[c] = used[c + 1] = true;
-    cellAt[k] = c;
-  }
-  const cells = [];
-  for (let c = 0; c < 28; c++) {
-    if (Object.values(cellAt).includes(c)) cells.push([c, 2]);
-    else if (!used[c]) { const last = cells[cells.length - 1]; if (last && last[2] === 'gap' && last[0] + last[1] === c) last[1]++; else cells.push([c, 1, 'gap']); }
-  }
-  const bgByCol = {};
-  for (const [c, span, gap] of cells) {
-    const bg = Object.assign(document.createElement('div'), { className: 'bg' + (gap ? ' gap' : '') });
-    bg.style.gridColumn = `${c + 1} / span ${span}`;
+    const cell = BLACK_CELL[k % 12];
+    if (!cell) continue;
+    const bg = Object.assign(document.createElement('div'), { className: 'bg' });
+    bg.style.gridColumn = `${Math.floor(k / 12) * 14 + cell[0] + 1} / span ${cell[1]}`;
     blacks.appendChild(bg);
-    bgByCol[c] = bg;
+    bgByKey[k] = bg;
   }
   for (let k = 0; k < 24; k++) {
     const oct = Math.floor(k / 12), s = k % 12;
@@ -615,7 +605,7 @@ function buildKeys() {
       whites.appendChild(el);
     } else {
       el.className = 'bk';
-      bgByCol[cellAt[k]].appendChild(el);
+      bgByKey[k].appendChild(el);
     }
     keyEls[k] = el;
     const vel = e => {
